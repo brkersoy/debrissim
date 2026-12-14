@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 
 rng = np.random.default_rng()
 
-n_sims = 100
+n_sims = 10000 # debris amount  
 
 R_EARTH = 6371e3 
 MU = 3.986e14  
@@ -62,39 +62,57 @@ deb_xs, deb_ys, deb_zs = [], [], []
 min_dists = []
 minVX, minVY, minVZ = [], [], []
 
+ts = np.linspace(0, 6000.0, 6000)
+
+hits_amount = 0
+
+
+for t in ts:
+
+  sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(t, r, v, theta0, inc, omega)
+
+  deb_X, deb_Y, deb_Z, deb_VX, deb_VY, deb_VZ = circular_orbit(t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega)
+
+
+  sat_pos = np.array([sat_X, sat_Y, sat_Z])
+  sat_vel = np.array([sat_VX, sat_VY, sat_VZ])
+
+  x_hat = sat_vel / np.linalg.norm(sat_vel) #+ram
+  z_hat = sat_pos / np.linalg.norm(sat_pos) #towards outer space
+  y_hat = np.linalg.cross(z_hat, x_hat) 
+  y_hat = y_hat / np.linalg.norm(y_hat)
+
+#alr so you have the unit vectors of all axises (axis?). well you do FOR THE SATELLITE.  
+
+  dx = deb_X - sat_X
+  dy = deb_Y - sat_Y
+  dz = deb_Z - sat_Z
+
+  dist = np.sqrt(dx**2 + dy**2 + dz**2)
+
+  rel_pos = np.stack([dx, dy, dz], axis=-1)
+
+  x_sat = rel_pos @ x_hat
+  y_sat = rel_pos @ y_hat
+  z_sat = rel_pos @ z_hat
+
+  in_sight = z_sat > 0
+
+  in_view = (
+    (z_sat > 0) & (z_sat < 100)
+    & (y_sat > -100) & (y_sat < 100)
+    & (x_sat > -100) & (x_sat < 100)
+)
+  if np.any(in_view):
+    print(in_view)
+    hits_amount = hits_amount + 1
 
 
 
-    #so we gotta check for +z only basically? which in this case would mean deb_Z - sat_Z since debris has to be a bit higher aye?
-    #we can also check for +x and +y i think. a trail behind makes no sense. +x is useless but actually... idk why +y wouldnt work?
-
-
-    #prhaps i can do a 3 tiered check. maybe first get the distance
-    #okay, looking wider. there are 100 debris objects. thereare 1000 time steps. you can increase these later but it seems reasonable rn.
-    #each debris will have one t index where distance is the lowest AND either one of +x, +y or +z are positive. i think checking for positivity
-    #makes more sense at first. 
-    #so it could be like (for z) while running from 0 to 1000 (in 5s intervals) check if diffZ is positive, if yes record to list at index whatever. if not record 0
-    #so that we have the correct time index. then i could set an arbitrary distance along each axis limit, (say if x <  1km y < 500m or whatever ykwim) then overwrite
-    #all the values that do not satisfy this with a 0. i dont think there'd be too many values here anyways so 
-
-
-sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(t, r, v, theta0, inc, omega)
-
-deb_X, deb_Y, deb_Z, deb_VX, deb_VY, deb_VZ = circular_orbit(t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega)
+print("hit a total of", hits_amount, "times")
 
 
 
-
-
-sat_pos = np.array([sat_X, sat_Y, sat_Z])
-sat_vel = np.array([sat_VX, sat_VY, sat_VZ])
-
-x_hat = sat_vel / np.linalg.norm(sat_vel)
-z_hat = sat_pos / np.linalg.norm(sat_pos)
-y_hat = np.linalg.cross(z_hat, x_hat) 
-y_hat = y_hat / np.linalg.norm(y_hat)
-
-rel_pos = 
 
 
 
