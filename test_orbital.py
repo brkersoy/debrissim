@@ -4,7 +4,9 @@ import matplotlib.pyplot as plt
 
 rng = np.random.default_rng()
 
-n_sims = 10000 # debris amount  
+n_sims = 1000000 # debris amount  
+t_sim_time = 6000.0
+t_step_amount = 6000
 
 R_EARTH = 6371e3 
 MU = 3.986e14  
@@ -14,8 +16,6 @@ def sat_orbit_param(alt: float, inc: float, theta0_deg: float = 0.0):
   v = np.sqrt((MU) / (r))
   omega = v / r
 
-  d_min = 100e-6
-  d_max = 1e-1 #deal w these later
 
   return alt, r, v, omega, np.deg2rad(theta0_deg), np.deg2rad(inc)
 
@@ -28,6 +28,10 @@ def generate_deb(rng, sat_alt: float, n_sims: int):
   deb_inc = np.deg2rad(rng.uniform(0.0, 180.0, size = n_sims))
   deb_theta0 = rng.uniform(0.0, 2 * np.pi, size=n_sims)
   deb_omega = deb_v/deb_r
+
+
+  d_min = 100e-6
+  d_max = 1e-1 #deal w these later
 
   return deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega
        
@@ -62,7 +66,7 @@ deb_xs, deb_ys, deb_zs = [], [], []
 min_dists = []
 minVX, minVY, minVZ = [], [], []
 
-ts = np.linspace(0, 6000.0, 6000)
+ts = np.linspace(0, t_sim_time, t_step_amount)
 
 hits_amount = 0
 
@@ -103,7 +107,7 @@ for t in ts:
     & (y_sat > -100) & (y_sat < 100)
     & (x_sat > -100) & (x_sat < 100)
 )
-  if np.any(in_view):
+  if np.any(in_view): 
     print(in_view)
     hits_amount = hits_amount + 1
 
