@@ -1,5 +1,5 @@
 import numpy as np
-from scipy import stats
+from scipy import stats, signal
 import matplotlib.pyplot as plt
 
 rng = np.random.default_rng()
@@ -10,6 +10,15 @@ t_step_amount = 6000
 
 R_EARTH = 6371e3 
 MU = 3.986e14  
+
+c = 299792458
+lambda_gaas = 970e-9
+f_gaas = c / lambda_gaas
+b_chirp = 100e6
+T_ramp = 10e-6
+T_tria = 2 * T_ramp 
+
+#simulating a tria(t) function w bandwidth b_chirp and period T_tria
 
 def sat_orbit_param(alt: float, inc: float, theta0_deg: float = 0.0):
   r = R_EARTH + alt
@@ -106,10 +115,14 @@ for t in ts:
     (z_sat > 0) & (z_sat < 100)
     & (y_sat > -100) & (y_sat < 100)
     & (x_sat > -100) & (x_sat < 100)
-)
+  )
   if np.any(in_view): 
     print(in_view)
     hits_amount = hits_amount + 1
+
+  f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
+
+  
 
 
 
