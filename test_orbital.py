@@ -1,12 +1,15 @@
 import numpy as np
 from scipy import stats, signal
 import matplotlib.pyplot as plt
+import time
+
+t_start = time.perf_counter()
 
 rng = np.random.default_rng()
 
-n_sims = 1000000 # debris amount  
+n_sims = 1000 # debris amount  
 t_sim_time = 6000.0
-t_step_amount = 6000
+t_step_amount = 60000
 
 R_EARTH = 6371e3 
 MU = 3.986e14  
@@ -79,12 +82,25 @@ ts = np.linspace(0, t_sim_time, t_step_amount)
 
 hits_amount = 0
 
+near_mask = np.abs(deb_r - r) < 10
+deb_r  = deb_r[near_mask]
+deb_v = deb_v[near_mask]
+deb_theta0 = deb_theta0[near_mask]
+deb_inc = deb_inc[near_mask]
+deb_omega = deb_omega[near_mask]
+
 
 for t in ts:
+  elapsed = time.perf_counter() - t_start
+
+  if len(deb_r) == 0:
+    continue
+
 
   sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(t, r, v, theta0, inc, omega)
 
   deb_X, deb_Y, deb_Z, deb_VX, deb_VY, deb_VZ = circular_orbit(t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega)
+
 
 
   sat_pos = np.array([sat_X, sat_Y, sat_Z])
@@ -95,13 +111,14 @@ for t in ts:
   y_hat = np.linalg.cross(z_hat, x_hat) 
   y_hat = y_hat / np.linalg.norm(y_hat)
 
-#alr so you have the unit vectors of all axises (axis?). well you do FOR THE SATELLITE.  
+  #alr so you have the unit vectors of all axises (axis?). well you do FOR THE SATELLITE.  
 
   dx = deb_X - sat_X
   dy = deb_Y - sat_Y
   dz = deb_Z - sat_Z
 
   dist = np.sqrt(dx**2 + dy**2 + dz**2)
+
 
   rel_pos = np.stack([dx, dy, dz], axis=-1)
 
@@ -120,13 +137,16 @@ for t in ts:
     print(in_view)
     hits_amount = hits_amount + 1
 
-  f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
+  #i am comparing the satellite to every single debris object each time. this is not exactly ideal! woohoo!
 
-  
+  #f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
 
+
+#I CAN DO ANYTHING!!!
 
 
 print("hit a total of", hits_amount, "times")
+print("sim took", elapsed, "seconds")
 
 
 
