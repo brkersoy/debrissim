@@ -7,9 +7,9 @@ t_start = time.perf_counter()
 
 rng = np.random.default_rng()
 
-n_sims = 1000 # debris amount  
+n_sims = 10000 # debris amount  
 t_sim_time = 6000.0
-t_step_amount = 60000
+t_step_amount = 600000
 
 R_EARTH = 6371e3 
 MU = 3.986e14  
@@ -69,20 +69,19 @@ def circular_orbit(t, r, v, theta0, inc, omega):
    return X, Y, Z, VX, VY, VZ
 
 
+
+
+
 alt, r, v, omega, theta0, inc = sat_orbit_param(575e3, 97.6, 0)
 
 deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega = generate_deb(rng, 575e3, n_sims)
 
-xs, ys, zs = [], [], []
-deb_xs, deb_ys, deb_zs = [], [], []
-min_dists = []
-minVX, minVY, minVZ = [], [], []
 
 ts = np.linspace(0, t_sim_time, t_step_amount)
 
 hits_amount = 0
 
-near_mask = np.abs(deb_r - r) < 100
+near_mask = np.abs(deb_r - r) < 1000
 deb_r  = deb_r[near_mask]
 deb_v = deb_v[near_mask]
 deb_theta0 = deb_theta0[near_mask]
@@ -90,52 +89,25 @@ deb_inc = deb_inc[near_mask]
 deb_omega = deb_omega[near_mask]
 
 
-
-
-
 sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(ts, r, v, theta0, inc, omega)
-sat_pos = np.stack([sat_X, sat_Y, sat_Z], axis=-1)
-sat_vel = np.stack([sat_VX, sat_VY, sat_VZ], axis=-1)
+sat_pos = np.stack([sat_X, sat_Y, sat_Z], axis=-1) #calculates satellite position vector from center of earth for every ts step +zenith
+sat_vel = np.stack([sat_VX, sat_VY, sat_VZ], axis=-1) #calculates satellite velocity vector from the satellite for every step +ram/+x
 
 
-x_hat = sat_vel / np.linalg.norm(sat_vel, axis=-1, keepdims=True) #+ram
-z_hat = sat_pos / np.linalg.norm(sat_pos, axis=-1, keepdims=True) #towards outer space
+x_hat = sat_vel / np.linalg.norm(sat_vel, axis=-1, keepdims=True) #unit vector for +ram
+z_hat = sat_pos / np.linalg.norm(sat_pos, axis=-1, keepdims=True) #unit vecto for +zenith
 y_hat = np.linalg.cross(z_hat, x_hat) 
 y_hat = y_hat / np.linalg.norm(y_hat, axis=-1, keepdims=True)
 
-#le loop to calculate sat stuff first. 
-
-
-#
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 for i, t in enumerate(ts):
-  elapsed = time.perf_counter() - t_start
+
 
   if len(deb_r) == 0:
     continue
 
-
-
-
-  deb_X, deb_Y, deb_Z, deb_VX, deb_VY, deb_VZ = circular_orbit(t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega)
-
-
-
-
+  deb_X, deb_Y, deb_Z, _, _, _ = circular_orbit(
+      t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega
+  )
 
   #alr so you have the unit vectors of all axises (axis?). well you do FOR THE SATELLITE.  
 
@@ -144,11 +116,12 @@ for i, t in enumerate(ts):
   dz = deb_Z - sat_Z[i]
 
   dist_sq = dx**2 + dy**2 + dz**2
-  if not np.any(dist_sq <= 100.0**2):
+  cand = dist_sq <= 100.0**2
+  if not np.any(cand):
     continue
 
 
-  rel_pos = np.stack([dx, dy, dz], axis=-1)
+  rel_pos = np.stack([dx[cand], dy[cand], dz[cand]], axis=-1)
 
   x_sat = rel_pos @ x_hat[i]
   y_sat = rel_pos @ y_hat[i]
@@ -165,12 +138,12 @@ for i, t in enumerate(ts):
     print(in_view)
     hits_amount = hits_amount + 1
 
-  #i am comparing the satellite to every single debris object each time. this is not exactly ideal! woohoo!
+
 
   #f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
 
 
-
+elapsed = time.perf_counter() - t_start
 print("hit a total of", hits_amount, "times")
 print("sim took", elapsed, "seconds")
 
