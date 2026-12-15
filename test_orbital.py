@@ -82,7 +82,7 @@ ts = np.linspace(0, t_sim_time, t_step_amount)
 
 hits_amount = 0
 
-near_mask = np.abs(deb_r - r) < 10
+near_mask = np.abs(deb_r - r) < 100
 deb_r  = deb_r[near_mask]
 deb_v = deb_v[near_mask]
 deb_theta0 = deb_theta0[near_mask]
@@ -90,41 +90,69 @@ deb_inc = deb_inc[near_mask]
 deb_omega = deb_omega[near_mask]
 
 
-for t in ts:
+
+
+
+sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(ts, r, v, theta0, inc, omega)
+sat_pos = np.stack([sat_X, sat_Y, sat_Z], axis=-1)
+sat_vel = np.stack([sat_VX, sat_VY, sat_VZ], axis=-1)
+
+
+x_hat = sat_vel / np.linalg.norm(sat_vel, axis=-1, keepdims=True) #+ram
+z_hat = sat_pos / np.linalg.norm(sat_pos, axis=-1, keepdims=True) #towards outer space
+y_hat = np.linalg.cross(z_hat, x_hat) 
+y_hat = y_hat / np.linalg.norm(y_hat, axis=-1, keepdims=True)
+
+#le loop to calculate sat stuff first. 
+
+
+#
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+for i, t in enumerate(ts):
   elapsed = time.perf_counter() - t_start
 
   if len(deb_r) == 0:
     continue
 
 
-  sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(t, r, v, theta0, inc, omega)
+
 
   deb_X, deb_Y, deb_Z, deb_VX, deb_VY, deb_VZ = circular_orbit(t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega)
 
 
 
-  sat_pos = np.array([sat_X, sat_Y, sat_Z])
-  sat_vel = np.array([sat_VX, sat_VY, sat_VZ])
 
-  x_hat = sat_vel / np.linalg.norm(sat_vel) #+ram
-  z_hat = sat_pos / np.linalg.norm(sat_pos) #towards outer space
-  y_hat = np.linalg.cross(z_hat, x_hat) 
-  y_hat = y_hat / np.linalg.norm(y_hat)
 
   #alr so you have the unit vectors of all axises (axis?). well you do FOR THE SATELLITE.  
 
-  dx = deb_X - sat_X
-  dy = deb_Y - sat_Y
-  dz = deb_Z - sat_Z
+  dx = deb_X - sat_X[i]
+  dy = deb_Y - sat_Y[i]
+  dz = deb_Z - sat_Z[i]
 
-  dist = np.sqrt(dx**2 + dy**2 + dz**2)
+  dist_sq = dx**2 + dy**2 + dz**2
+  if not np.any(dist_sq <= 100.0**2):
+    continue
 
 
   rel_pos = np.stack([dx, dy, dz], axis=-1)
 
-  x_sat = rel_pos @ x_hat
-  y_sat = rel_pos @ y_hat
-  z_sat = rel_pos @ z_hat
+  x_sat = rel_pos @ x_hat[i]
+  y_sat = rel_pos @ y_hat[i]
+  z_sat = rel_pos @ z_hat[i]
 
   in_sight = z_sat > 0
 
@@ -141,8 +169,6 @@ for t in ts:
 
   #f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
 
-
-#I CAN DO ANYTHING!!!
 
 
 print("hit a total of", hits_amount, "times")
