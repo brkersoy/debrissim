@@ -7,9 +7,9 @@ t_start = time.perf_counter()
 
 rng = np.random.default_rng()
 
-n_sims = 10000 # debris amount  
-t_sim_time = 6000.0
-t_step_amount = 600000
+n_sims = 500_000 # debris amount  
+t_sim_time = 6000
+t_step_amount = 6000
 
 R_EARTH = 6371e3 
 MU = 3.986e14  
@@ -45,11 +45,12 @@ def generate_deb(rng, sat_alt: float, n_sims: int):
   d_min = 100e-6
   d_max = 1e-1 #deal w these later
 
-  return deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega
+  deb_raan = rng.uniform(0.0, 2 * np.pi, size = n_sims)
+  return deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega, deb_raan
        
   
 
-def circular_orbit(t, r, v, theta0, inc, omega):
+def circular_orbit(t, r, v, theta0, inc, omega, raan = 0.0):
    theta = theta0 + omega * t
    x_2d =  r * np.cos(theta)
    y_2d =  r * np.sin(theta)
@@ -66,6 +67,10 @@ def circular_orbit(t, r, v, theta0, inc, omega):
    VY = vy * np.cos(inc)
    VZ = vy * np.sin(inc)
 
+   cr, sr = np.cos(raan), np.sin(raan)
+   X, Y   = X*cr - Y*sr,   X*sr + Y*cr
+   VX, VY = VX*cr - VY*sr, VX*sr + VY*cr
+
    return X, Y, Z, VX, VY, VZ
 
 
@@ -74,12 +79,12 @@ def circular_orbit(t, r, v, theta0, inc, omega):
 
 alt, r, v, omega, theta0, inc = sat_orbit_param(575e3, 97.6, 0)
 
-deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega = generate_deb(rng, 575e3, n_sims)
+deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega, deb_raan = generate_deb(rng, 575e3, n_sims)
 
 
 ts = np.linspace(0, t_sim_time, t_step_amount)
 
-hits_amount = 0
+hits_amount = 0 
 
 near_mask = np.abs(deb_r - r) < 1000
 deb_r  = deb_r[near_mask]
@@ -87,6 +92,7 @@ deb_v = deb_v[near_mask]
 deb_theta0 = deb_theta0[near_mask]
 deb_inc = deb_inc[near_mask]
 deb_omega = deb_omega[near_mask]
+deb_raan = deb_raan[near_mask]
 
 
 sat_X, sat_Y, sat_Z, sat_VX, sat_VY, sat_VZ = circular_orbit(ts, r, v, theta0, inc, omega)
@@ -105,40 +111,40 @@ for i, t in enumerate(ts):
   if len(deb_r) == 0:
     continue
 
-  deb_X, deb_Y, deb_Z, _, _, _ = circular_orbit(
-      t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega
-  )
+  dX, dY, dZ, dVX, dVY, dVZ = circular_orbit(
+    t, deb_r, deb_v, deb_theta0, deb_inc, deb_omega, deb_raan)
 
-  #alr so you have the unit vectors of all axises (axis?). well you do FOR THE SATELLITE.  
 
-  dx = deb_X - sat_X[i]
-  dy = deb_Y - sat_Y[i]
-  dz = deb_Z - sat_Z[i]
+  rel_pos = np.stack([dX - sat_X[i], dY - sat_Y[i], dZ - sat_Z[i]], axis=-1)
+  rel_vel = np.stack([dVX - sat_VX[i], dVY - sat_VY[i], dVZ - sat_VZ[i]], axis=-1)
 
-  dist_sq = dx**2 + dy**2 + dz**2
-  cand = dist_sq <= 100.0**2
+  cand = (rel_pos**2).sum(-1) <= 40e3**2
+  #
+
   if not np.any(cand):
     continue
 
 
-  rel_pos = np.stack([dx[cand], dy[cand], dz[cand]], axis=-1)
+  p = rel_pos[cand]
+  u = rel_vel[cand]
+  closest_appr_t = (u * p).sum(-1) / -(u * u).sum(-1) #derivative of (p + u.t)^2
 
-  x_sat = rel_pos @ x_hat[i]
-  y_sat = rel_pos @ y_hat[i]
-  z_sat = rel_pos @ z_hat[i]
+  tau = closest_appr_t[:, None] + np.linspace(-0.1, 0.1, 101)
+  pts = p[:, None, :] + u[:, None, :] * tau[:, :, None]
 
-  in_sight = z_sat > 0
+  x_sat = pts @ x_hat[i]
+  y_sat = pts @ y_hat[i]
+  z_sat = pts @ z_hat[i]
+
 
   in_view = (
-    (z_sat > 0) & (z_sat < 100)
-    & (y_sat > -100) & (y_sat < 100)
-    & (x_sat > -100) & (x_sat < 100)
+    (z_sat > 0) & (z_sat < 1000)
+    & (y_sat > -1000) & (y_sat < 1000)
+    & (x_sat > -1000) & (x_sat < 1000)
   )
-  if np.any(in_view): 
-    print(in_view)
-    hits_amount = hits_amount + 1
 
-
+  hits_amount += np.any(in_view, axis=1).sum()
+  
 
   #f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
 
