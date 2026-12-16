@@ -5,7 +5,7 @@ import time
 
 t_start = time.perf_counter()
 
-rng = np.random.default_rng()
+rng = np.random.default_rng(1)
 
 n_sims = 500_000 # debris amount  
 t_sim_time = 6000
@@ -75,8 +75,6 @@ def circular_orbit(t, r, v, theta0, inc, omega, raan = 0.0):
 
 
 
-
-
 alt, r, v, omega, theta0, inc = sat_orbit_param(575e3, 97.6, 0)
 
 deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega, deb_raan = generate_deb(rng, 575e3, n_sims)
@@ -84,7 +82,7 @@ deb_alt, deb_r, deb_v, deb_inc, deb_theta0, deb_omega, deb_raan = generate_deb(r
 
 ts = np.linspace(0, t_sim_time, t_step_amount)
 
-hits_amount = 0 
+hits_amount_z, hits_amount_x = 0, 0
 
 near_mask = np.abs(deb_r - r) < 1000
 deb_r  = deb_r[near_mask]
@@ -104,6 +102,9 @@ x_hat = sat_vel / np.linalg.norm(sat_vel, axis=-1, keepdims=True) #unit vector f
 z_hat = sat_pos / np.linalg.norm(sat_pos, axis=-1, keepdims=True) #unit vecto for +zenith
 y_hat = np.linalg.cross(z_hat, x_hat) 
 y_hat = y_hat / np.linalg.norm(y_hat, axis=-1, keepdims=True)
+
+fdop_z_all = []
+fdop_x_all = []
 
 for i, t in enumerate(ts):
 
@@ -137,20 +138,50 @@ for i, t in enumerate(ts):
   z_sat = pts @ z_hat[i]
 
 
-  in_view = (
+  
+  in_view_z = (
     (z_sat > 0) & (z_sat < 1000)
     & (y_sat > -1000) & (y_sat < 1000)
     & (x_sat > -1000) & (x_sat < 1000)
   )
 
-  hits_amount += np.any(in_view, axis=1).sum()
+  hit_z = np.any(in_view_z, axis=1)
+
+  if np.any(hit_z):
+    v_z = u[hit_z] @ z_hat[i]
+    f_dop_z = 2 * v_z / lambda_gaas
+    fdop_z_all.extend(np.abs(f_dop_z))
+
+
+  in_view_x = (
+      (z_sat > -1000) & (z_sat < 1000)
+      & (y_sat > -1000) & (y_sat < 1000)
+      & (x_sat > 0) & (x_sat < 1000)
+      
+  )
+
+  hit_x = np.any(in_view_x, axis=1)
+
+  if np.any(hit_x):
+    v_x = u[hit_x] @ x_hat[i]
+    f_dop_x = 2 * v_x / lambda_gaas
+    fdop_x_all.extend(np.abs(f_dop_x))
+    
+
+
+  hits_amount_x += np.any(in_view_x, axis=1).sum()
+
+  hits_amount_z += np.any(in_view_z, axis=1).sum()
   
 
   #f_beat = (b_chirp / T_ramp) * (2 * z_sat) / c #rn this assumes R = z_sat, pure z pointing. could implement the option to test different orientations later
 
 
 elapsed = time.perf_counter() - t_start
-print("hit a total of", hits_amount, "times")
+print("hit a total of", hits_amount_z, "times in Z")
+print("hit a total of", hits_amount_x, "times in X")
+print((np.median(fdop_x_all) / 1e6), "MHz")
+print((np.median(fdop_z_all) / 1e6), "MHz")
 print("sim took", elapsed, "seconds")
 
 
